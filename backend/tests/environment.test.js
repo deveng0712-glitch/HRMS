@@ -7,6 +7,7 @@ const configKeys = [
   'JWT_SECRET',
   'JWT_REFRESH_SECRET',
   'MONGO_URI',
+  'MONGO_DB_NAME',
   'SMTP_HOST',
   'SMTP_USER',
   'SMTP_PASS',
@@ -37,6 +38,7 @@ const validProductionEnvironment = {
   JWT_SECRET: 'test-access-secret-with-at-least-32-characters',
   JWT_REFRESH_SECRET: 'test-refresh-secret-with-at-least-32-characters',
   MONGO_URI: 'mongodb+srv://database.example.test/hrms?retryWrites=true',
+  MONGO_DB_NAME: 'hrms',
   SMTP_HOST: 'smtp.example.test',
   SMTP_USER: 'mailer@example.test',
   SMTP_PASS: 'not-a-real-password',
@@ -60,6 +62,13 @@ test('production validation rejects MongoDB URIs that explicitly disable TLS', (
     MONGO_URI: 'mongodb+srv://database.example.test/hrms?tls=false',
   }, () => {
     assert.throws(validateEnvironment, /MONGO_URI must enable TLS/);
+  });
+});
+
+test('production validation requires an expected MongoDB database name', () => {
+  const { MONGO_DB_NAME, ...productionConfig } = validProductionEnvironment;
+  withEnvironment(productionConfig, () => {
+    assert.throws(validateEnvironment, /MONGO_DB_NAME must match/);
   });
 });
 

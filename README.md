@@ -19,6 +19,8 @@ npm run seed
 npm run dev
 ```
 
+Before `npm run seed`, set `MONGO_DB_NAME` to the database name in `MONGO_URI` and provide `BOOTSTRAP_ADMIN_EMAIL` plus a strong `BOOTSTRAP_ADMIN_PASSWORD` of at least 16 characters in the private `.env` file.
+
 ### Frontend
 
 ```bash
@@ -29,7 +31,7 @@ npm run dev
 
 ## Initial administrator
 
-The application does not create an account with a fixed, publicly known password. To bootstrap a new installation, set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `backend/.env` before starting the API. The password must meet the existing strength rules and must be at least 16 characters in production. The account is created once as a Super Admin; remove the bootstrap variables after provisioning. If the legacy account `admin@hrmsportal.com` still uses `Admin@123`, production startup is blocked until that account is explicitly rotated by configuring the same email and a new password.
+Database initialization is an explicit, insert-only operation; starting the API does not seed or overwrite data. Set `MONGO_URI`, its matching `MONGO_DB_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, and `BOOTSTRAP_ADMIN_PASSWORD` in `backend/.env`, then run `npm run seed` from `backend/`. Bootstrap passwords must be at least 16 characters and meet the existing strength rules. The password is hashed by the `User` model. Remove the bootstrap credentials after initialization. An existing Super Admin is never updated by the seed command; if the legacy `admin@hrmsportal.com` account still uses `Admin@123`, change it manually before production startup.
 
 ## Features included
 
@@ -100,9 +102,7 @@ Run backend API integration tests with `npm test` from `backend/`.
 
 ## Deployment
 
-Set `NODE_ENV=production` explicitly and configure `MONGO_URI`, distinct cryptographically random `JWT_SECRET` and `JWT_REFRESH_SECRET` values (at least 32 characters), HTTPS `CLIENT_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, all three Cloudinary settings, and an active Super Admin before production deployment. MongoDB must use TLS and a replica set. The startup validator rejects weak or missing production configuration and never falls back to known JWT secrets or temporary database storage. Configure `LOG_DIR` as a persistent writable volume and set `LOG_RETENTION_DAYS` for the deployment. Keep `.env` out of source control and use a managed secret store in production.
-
-To verify SMTP before deployment, run `npm run test:smtp-delivery` from `backend/`. It verifies the configured connection and sends one test message to `SMTP_TEST_TO` (or `SMTP_USER` if no test recipient is set); check the mailbox separately to confirm receipt.
+See [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) for the Render, MongoDB Atlas, and Vercel environment setup; explicit database initialization; CORS and health checks; and the separate local-to-Atlas migration procedure. Production requires `MONGO_DB_NAME` to match the database name in `MONGO_URI`, TLS, a replica set, and an active Super Admin.
 
 ## IST timestamps
 

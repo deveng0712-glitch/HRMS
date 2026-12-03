@@ -1,3 +1,11 @@
+export const mongoUriEnablesTls = (mongoUri) => {
+  const explicitlyDisablesTls = /[?&](tls|ssl)=false(?:&|$)/i.test(mongoUri || '');
+  return !explicitlyDisablesTls && (
+    String(mongoUri || '').startsWith('mongodb+srv://')
+    || /[?&](tls|ssl)=true(?:&|$)/i.test(mongoUri || '')
+  );
+};
+
 export const validateEnvironment = () => {
   const issues = [];
   const nodeEnvironment = process.env.NODE_ENV;
@@ -39,14 +47,11 @@ export const validateEnvironment = () => {
     }
     if (!process.env.MONGO_URI) {
       issues.push('MONGO_URI must be explicitly configured in production.');
-    } else {
-      const mongoUri = process.env.MONGO_URI;
-      const explicitlyDisablesTls = /[?&](tls|ssl)=false(?:&|$)/i.test(mongoUri);
-      const usesTls = !explicitlyDisablesTls && (
-        mongoUri.startsWith('mongodb+srv://')
-        || /[?&](tls|ssl)=true(?:&|$)/i.test(mongoUri)
-      );
-      if (!usesTls) issues.push('MONGO_URI must enable TLS in production.');
+    } else if (!mongoUriEnablesTls(process.env.MONGO_URI)) {
+      issues.push('MONGO_URI must enable TLS in production.');
+    }
+    if (!process.env.MONGO_DB_NAME) {
+      issues.push('MONGO_DB_NAME must match the database name configured in MONGO_URI.');
     }
     if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
       issues.push('SMTP_HOST, SMTP_USER, and SMTP_PASS must be configured in production.');

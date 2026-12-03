@@ -65,10 +65,6 @@ export const getCompanyProfile = async (req, res) => {
   if (!company) {
     company = await Company.create({
       name: 'HRMS Portal',
-      legalName: 'HRMS Portal Pvt. Ltd.',
-      phone: '+91-0000000000',
-      email: 'hr@company.com',
-      website: 'https://example.com',
       tenantId,
     });
   }

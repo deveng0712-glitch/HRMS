@@ -38,13 +38,23 @@ import settingsRoutes from './routes/settingsRoutes.js';
 import employeePortalRoutes from './routes/employeePortalRoutes.js';
 import systemLogRoutes from './routes/systemLogRoutes.js';
 
+const normalizeOrigin = (origin) => {
+  try {
+    return new URL(origin).origin;
+  } catch {
+    return origin.replace(/\/+$/, '');
+  }
+};
+
 const allowedOrigins = [
   ...(process.env.NODE_ENV === 'production' ? [] : [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
     'http://192.168.1.82:5173',
   ]),
-  ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',').map((origin) => origin.trim()) : []),
+  ...(process.env.CLIENT_URL
+    ? process.env.CLIENT_URL.split(',').map((origin) => normalizeOrigin(origin.trim()))
+    : []),
 ].filter(Boolean);
 
 const app = express();
@@ -52,7 +62,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(normalizeOrigin(origin))) {
         callback(null, true);
         return;
       }
@@ -88,7 +98,7 @@ app.use(helmet());
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(normalizeOrigin(origin))) {
         callback(null, true);
         return;
       }
@@ -153,6 +163,17 @@ const startServer = async () => {
   try {
     validateEnvironment();
     await connectDB();
+    if (process.env.NODE_ENV === 'production') {
+      const activeSuperAdmin = await User.exists({ role: 'Super Admin', isActive: true });
+      if (!activeSuperAdmin) {
+        throw new Error('An active Super Admin is required. Run the database initialization command first.');
+      }
+
+      const legacyAdmin = await User.findOne({ email: 'admin@hrmsportal.com' });
+      if (legacyAdmin && await legacyAdmin.matchPassword('Admin@123')) {
+        throw new Error('The legacy default Super Admin password is active. Change it manually before starting production.');
+      }
+    }
     startCloudinaryCleanupWorker();
     const retention = await SystemLogConfig.findOne({ key: 'global' }).lean();
     if (retention?.retentionDays) setLogRetentionDays(retention.retentionDays);
