@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+backend/.env
+backend/logs/
+frontend/.env
+.DS_Store
+backend/node_modules/
+frontend/node_modules/
+frontend/dist/

@@ -1,0 +1,36 @@
+{
+  "name": "hrms-portal-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:calendar": "node --test src/services/attendanceCalendar.test.js",
+    "test:excel-export": "node --test src/services/excelExport.test.js",
+    "test:theme": "node --test src/services/theme.test.js",
+    "test:ui-state": "node --test src/services/theme.test.js src/services/notificationUpdates.test.js src/services/permissions.test.js"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^3.0.0",
+    "@reduxjs/toolkit": "^2.1.0",
+    "axios": "^1.7.7",
+    "bootstrap": "^5.3.3",
+    "fflate": "^0.8.3",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-hook-form": "^7.0.0",
+    "react-redux": "^9.0.1",
+    "react-router-dom": "^7.18.7",
+    "react-toastify": "^10.0.0",
+    "recharts": "^2.13.0",
+    "socket.io-client": "^4.8.4",
+    "yup": "^1.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.3",
+    "vite": "^6.4.4"
+  }
+}
