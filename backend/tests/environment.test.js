@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateEnvironment } from '../config/environment.js';
+import { validateEnvironment, validateMongoDatabaseName } from '../config/environment.js';
 
 const configKeys = [
   'NODE_ENV',
@@ -76,4 +76,22 @@ test('production validation accepts complete secure settings', () => {
   withEnvironment(validProductionEnvironment, () => {
     assert.doesNotThrow(validateEnvironment);
   });
+});
+
+test('MongoDB target validation accepts the explicit database path', () => {
+  assert.equal(
+    validateMongoDatabaseName('mongodb+srv://cluster.example.test/test?retryWrites=true', 'test'),
+    'test'
+  );
+});
+
+test('MongoDB target validation rejects a mismatched or missing URI database', () => {
+  assert.throws(
+    () => validateMongoDatabaseName('mongodb+srv://cluster.example.test/hrms_portal', 'test'),
+    /must exactly match/
+  );
+  assert.throws(
+    () => validateMongoDatabaseName('mongodb+srv://cluster.example.test', 'test'),
+    /explicit database name/
+  );
 });

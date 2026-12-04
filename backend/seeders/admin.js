@@ -1,7 +1,7 @@
 import '../config/loadEnv.js';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
-import { mongoUriEnablesTls } from '../config/environment.js';
+import { mongoUriEnablesTls, validateMongoDatabaseName } from '../config/environment.js';
 import { seedDefaultData, validateBootstrapAdminConfiguration } from './defaultData.js';
 
 const run = async () => {
@@ -14,6 +14,7 @@ const run = async () => {
   if (!process.env.MONGO_DB_NAME) {
     throw new Error('MONGO_DB_NAME must match the database name in MONGO_URI.');
   }
+  validateMongoDatabaseName(process.env.MONGO_URI, process.env.MONGO_DB_NAME);
   if (process.env.NODE_ENV === 'production' && !mongoUriEnablesTls(process.env.MONGO_URI)) {
     throw new Error('MONGO_URI must enable TLS in production.');
   }

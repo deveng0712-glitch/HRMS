@@ -18,15 +18,15 @@ Starting the API no longer seeds or modifies master data. Production startup ver
 
 ## 1. Prepare MongoDB Atlas
 
-1. Select the Atlas cluster and database that should hold this HRMS installation. Create a database user with read/write access limited to that database.
+1. For the current production installation, use Atlas project `hrms_portal`, cluster `Cluster0`, and database `test`. Create a database user with read/write access limited to `test`.
 2. Allow the Render service's outbound IP addresses in Atlas Network Access. Do not leave a broad public IP allow rule in place.
-3. Copy the Atlas SRV connection URI. Its path must name the intended database, for example `/hrms_portal`; URL-encode special characters in the database username and password.
-4. Record the exact database name from that URI path. Set `MONGO_DB_NAME` to the same value. The backend refuses to start if the connected database name differs.
+3. Copy the Atlas SRV connection URI. For this installation its path must be `/test`; URL-encode special characters in the database username and password.
+4. Set `MONGO_DB_NAME=test`. Both the seed and read-only verification commands reject a URI whose explicit database path does not match this value; the connected database name is checked again after connection.
 5. Confirm the cluster supports replica sets and TLS. HRMS uses MongoDB transactions.
 
 ## 2. Configure secrets and initialize the database
 
-Keep the Atlas URI, JWT secrets, SMTP credentials, Cloudinary credentials, and bootstrap password in a private environment manager or the ignored `backend/.env` file. Never put real values in `.env.example`, source control, or screenshots. The seed command requires explicit `MONGO_URI` and matching `MONGO_DB_NAME`; when no active Super Admin exists it also requires `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. It does not fall back to a local database.
+Keep the Atlas URI, JWT secrets, SMTP credentials, Cloudinary credentials, and bootstrap password in a private environment manager or the ignored `backend/.env` file. Never put real values in `.env.example`, source control, or screenshots. For this production database, set `NODE_ENV=production`, `MONGO_DB_NAME=test`, and `MONGO_URI` to the Atlas URI ending in `/test`. When no active Super Admin exists, the seed command also requires `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. It does not fall back to a local database.
 
 For production, set `NODE_ENV=production` and use an independently generated `JWT_SECRET` and `JWT_REFRESH_SECRET` of at least 32 characters. The bootstrap password must meet the application's strength rules and be at least 16 characters. Generate secrets with a cryptographically secure generator, for example:
 
@@ -34,14 +34,22 @@ For production, set `NODE_ENV=production` and use an independently generated `JW
 node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 ```
 
-In a private PowerShell session with those variables available, run this once from the repository:
+First run the read-only verification command in a private PowerShell session with the Atlas URI and `MONGO_DB_NAME=test` configured:
 
 ```powershell
 Set-Location 'C:\path\to\HRMS-Portal\backend'
+npm run db:verify
+```
+
+It prints only the selected database name and active Super Admin count. It makes no writes and checks the URI path, connected database, and replica-set support. Confirm it reports `test` and the expected admin count. Do not continue if it reports another database or cannot connect.
+
+Only after you have verified the target and explicitly authorized initialization, run the seed command:
+
+```powershell
 npm run seed
 ```
 
-The command reports the database name it connected to. Confirm it is exactly the intended Atlas database before proceeding. If initialization reports a database-name mismatch, stop and correct `MONGO_URI` or `MONGO_DB_NAME`; do not retry against a different database until you have verified the target.
+The seed command reports the database name it connected to and rejects a URI path that does not match `MONGO_DB_NAME`. If initialization reports a database-name mismatch, stop and correct `MONGO_URI` or `MONGO_DB_NAME`; do not retry against a different database until you have verified the target.
 
 After successful initialization, remove `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `BOOTSTRAP_ADMIN_NAME` from the process environment and deployment secret store. Keep `MONGO_URI`, `MONGO_DB_NAME`, and the application runtime secrets configured. Later seed runs reuse an existing active Super Admin without changing it. If the bootstrap email belongs to a non-Super-Admin account, the command stops without changing that account.
 
@@ -52,8 +60,8 @@ Configure the Render web service with repository root directory `backend`, build
 | Variable | Requirement |
 | --- | --- |
 | `NODE_ENV` | `production` |
-| `MONGO_URI` | Atlas SRV URI whose path names the application database |
-| `MONGO_DB_NAME` | Exact database name in `MONGO_URI` |
+| `MONGO_URI` | Atlas SRV URI whose path is `/test` |
+| `MONGO_DB_NAME` | `test` |
 | `JWT_SECRET` | Random, private, at least 32 characters |
 | `JWT_REFRESH_SECRET` | Different random, private value, at least 32 characters |
 | `CLIENT_URL` | Exact Vercel origin, e.g. `https://hrms-rishbh1.vercel.app`; comma-separate any additional trusted origins |

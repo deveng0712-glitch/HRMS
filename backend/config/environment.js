@@ -6,6 +6,39 @@ export const mongoUriEnablesTls = (mongoUri) => {
   );
 };
 
+export const validateMongoDatabaseName = (mongoUri, expectedDatabaseName) => {
+  if (!mongoUri || !expectedDatabaseName) {
+    throw new Error('MONGO_URI and MONGO_DB_NAME must be explicitly configured.');
+  }
+
+  let uri;
+  try {
+    uri = new URL(mongoUri);
+  } catch {
+    throw new Error('MONGO_URI must be a valid MongoDB URI with an explicit database name.');
+  }
+
+  if (!['mongodb:', 'mongodb+srv:'].includes(uri.protocol)) {
+    throw new Error('MONGO_URI must use the mongodb or mongodb+srv protocol.');
+  }
+
+  let databaseName;
+  try {
+    databaseName = decodeURIComponent(uri.pathname.replace(/^\/+|\/+$/g, ''));
+  } catch {
+    throw new Error('MONGO_URI must contain a valid database name.');
+  }
+
+  if (!databaseName) {
+    throw new Error('MONGO_URI must include an explicit database name.');
+  }
+  if (databaseName !== expectedDatabaseName) {
+    throw new Error('MONGO_DB_NAME must exactly match the database name in MONGO_URI.');
+  }
+
+  return databaseName;
+};
+
 export const validateEnvironment = () => {
   const issues = [];
   const nodeEnvironment = process.env.NODE_ENV;
