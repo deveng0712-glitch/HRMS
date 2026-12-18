@@ -24,6 +24,53 @@ const getApprovedLeaveToday = async (employee, start, end) => LeaveApplication.f
   endDate: { $gte: start },
 }).populate('leaveType', 'name code isPaid');
 
+const normalizeLocation = (location) => {
+  if (!location || typeof location !== 'object') return null;
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+  if (
+    !Number.isFinite(latitude)
+    || !Number.isFinite(longitude)
+    || latitude < -90
+    || latitude > 90
+    || longitude < -180
+    || longitude > 180
+  ) {
+    return null;
+  }
+
+  const accuracy = location.accuracy === undefined || location.accuracy === null
+    ? null
+    : Number(location.accuracy);
+  const textField = (value) => (typeof value === 'string' ? value.trim().slice(0, 250) : '');
+  const capturedAt = location.capturedAt ? new Date(location.capturedAt) : new Date();
+  return {
+    latitude,
+    longitude,
+    accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : null,
+    area: textField(location.area),
+    district: textField(location.district),
+    city: textField(location.city),
+    state: textField(location.state),
+    country: textField(location.country),
+    pinCode: textField(location.pinCode).slice(0, 20),
+    addressUnavailable: location.addressUnavailable === true,
+    capturedAt: Number.isNaN(capturedAt.getTime()) ? new Date() : capturedAt,
+  };
+};
+
+const getLocationFromRequest = (req, res) => {
+  const location = normalizeLocation(req.body?.location);
+  if (!location) {
+    res.status(400).json({
+      success: false,
+      message: 'A valid current location with latitude and longitude is required.',
+    });
+    return null;
+  }
+  return location;
+};
+
 export const getMyAttendance = async (req, res) => {
   const employee = await getEmployeeForUser(req.user);
   if (!employee) {
@@ -98,6 +145,9 @@ export const createAttendance = async (req, res) => {
 };
 
 export const checkIn = async (req, res) => {
+  const location = getLocationFromRequest(req, res);
+  if (!location) return;
+
   const employee = await getEmployeeForUser(req.user);
   if (!employee) {
     return res.status(404).json({ success: false, message: 'No employee profile matches your account email' });
@@ -118,6 +168,7 @@ export const checkIn = async (req, res) => {
   }
 
   record.checkIn = new Date();
+  record.checkInLocation = location;
   if (!record.status || record.status === 'Absent') record.status = 'Present';
   await record.save();
 
@@ -130,6 +181,9 @@ export const checkIn = async (req, res) => {
 };
 
 export const checkOut = async (req, res) => {
+  const location = getLocationFromRequest(req, res);
+  if (!location) return;
+
   const employee = await getEmployeeForUser(req.user);
   if (!employee) {
     return res.status(404).json({ success: false, message: 'No employee profile matches your account email' });
@@ -153,6 +207,7 @@ export const checkOut = async (req, res) => {
   }
 
   record.checkOut = new Date();
+  record.checkOutLocation = location;
   if (record.checkIn && record.checkOut) {
     const elapsedMilliseconds = record.checkOut - record.checkIn;
     const diff = elapsedMilliseconds / (1000 * 60 * 60);

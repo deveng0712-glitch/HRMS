@@ -216,72 +216,131 @@ test('notifications are user-scoped and can be marked as read by their owner', a
   }
 });
 
-test('employee can check in and out without saving location data', async () => {
-  const checkInResponse = await request('/attendance/check-in', userOne, {
+test('employee check-in and check-out require and persist valid locations', async () => {
+  const missingLocation = await request('/attendance/check-in', userOne, {
     method: 'POST',
     body: JSON.stringify({}),
+  });
+  assert.equal(missingLocation.status, 400);
+
+  const invalidLocation = await request('/attendance/check-in', userOne, {
+    method: 'POST',
+    body: JSON.stringify({ location: { latitude: 95, longitude: 77.5947 } }),
+  });
+  assert.equal(invalidLocation.status, 400);
+
+  userOne.permissionsConfigured = true;
+  userOne.permissions = [];
+  await userOne.save();
+  try {
+    const deniedLocation = await request('/attendance/check-in', userOne, {
+      method: 'POST',
+      body: JSON.stringify({ location: { latitude: 12.9717, longitude: 77.5947 } }),
+    });
+    assert.equal(deniedLocation.status, 403);
+  } finally {
+    userOne.permissionsConfigured = false;
+    userOne.permissions = [];
+    await userOne.save();
+  }
+
+  const checkInResponse = await request('/attendance/check-in', userOne, {
+    method: 'POST',
+    body: JSON.stringify({
+      location: {
+        latitude: 12.9717,
+        longitude: 77.5947,
+        accuracy: 18,
+        area: 'MG Road',
+        district: 'Bengaluru Urban',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        country: 'India',
+        pinCode: '560001',
+        addressUnavailable: false,
+        capturedAt: new Date().toISOString(),
+      },
+    }),
   });
   assert.equal(checkInResponse.status, 200);
   const checkedIn = (await checkInResponse.json()).data;
   assert.equal(String(checkedIn.employee), String(employeeOne._id));
   assert.ok(checkedIn.checkIn);
-  assert.equal(checkedIn.checkInLocation, undefined);
+  assert.equal(checkedIn.checkInLocation.latitude, 12.9717);
+  assert.equal(checkedIn.checkInLocation.area, 'MG Road');
+  assert.equal(checkedIn.checkInLocation.district, 'Bengaluru Urban');
 
   const duplicateCheckIn = await request('/attendance/check-in', userOne, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ location: { latitude: 12.9717, longitude: 77.5947 } }),
   });
   assert.equal(duplicateCheckIn.status, 400);
 
   const checkOutResponse = await request('/attendance/check-out', userOne, {
     method: 'POST',
-    body: JSON.stringify({ location: { latitude: 12.9717, longitude: 77.5947 } }),
+    body: JSON.stringify({
+      location: {
+        latitude: 12.9720,
+        longitude: 77.5950,
+        accuracy: 22,
+        area: 'Cubbon Park',
+        district: 'Bengaluru Urban',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        country: 'India',
+        pinCode: '560001',
+        addressUnavailable: false,
+        capturedAt: new Date().toISOString(),
+      },
+    }),
   });
   assert.equal(checkOutResponse.status, 200);
   const checkedOut = (await checkOutResponse.json()).data;
   assert.ok(checkedOut.checkOut);
-  assert.equal(checkedOut.checkOutLocation, undefined);
+  assert.equal(checkedOut.checkOutLocation.latitude, 12.9720);
+  assert.equal(checkedOut.checkOutLocation.area, 'Cubbon Park');
   assert.ok(checkedOut.workingHours >= 0);
   assert.equal(checkedOut.status, 'Absent');
   const storedAttendance = await Attendance.collection.findOne({
     _id: new mongoose.Types.ObjectId(checkedOut._id),
   });
-  assert.equal(storedAttendance.checkInLocation, undefined);
-  assert.equal(storedAttendance.checkOutLocation, undefined);
+  assert.equal(storedAttendance.checkInLocation.latitude, 12.9717);
+  assert.equal(storedAttendance.checkOutLocation.latitude, 12.9720);
+  assert.equal(storedAttendance.checkOutLocation.pinCode, '560001');
 
   const duplicateCheckOut = await request('/attendance/check-out', userOne, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ location: { latitude: 12.9720, longitude: 77.5950 } }),
   });
   assert.equal(duplicateCheckOut.status, 400);
 
   const secondEmployeeCheckIn = await request('/attendance/check-in', userTwo, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ location: { latitude: 12.9715, longitude: 77.5945 } }),
   });
   assert.equal(secondEmployeeCheckIn.status, 200);
-  assert.equal((await secondEmployeeCheckIn.json()).data.checkInLocation, undefined);
+  assert.equal((await secondEmployeeCheckIn.json()).data.checkInLocation.latitude, 12.9715);
 
   const employeePortalResponse = await request('/employee-portal', userOne);
   const employeePortal = (await employeePortalResponse.json()).data;
   const employeeAttendance = employeePortal.attendance.find((record) => (
     String(record.employee) === String(employeeOne._id) && record.checkIn
   ));
-  assert.equal(employeeAttendance.checkInLocation, undefined);
-  assert.equal(employeeAttendance.checkOutLocation, undefined);
+  assert.equal(employeeAttendance.checkInLocation.latitude, 12.9717);
+  assert.equal(employeeAttendance.checkOutLocation.latitude, 12.9720);
 
   const adminAttendanceResponse = await request('/attendance', admin);
   const adminAttendance = (await adminAttendanceResponse.json()).data
     .find((record) => String(record.employee._id) === String(employeeOne._id) && record.checkIn);
-  assert.equal(adminAttendance.checkInLocation, undefined);
-  assert.equal(adminAttendance.checkOutLocation, undefined);
+  assert.equal(adminAttendance.checkInLocation.latitude, 12.9717);
+  assert.equal(adminAttendance.checkOutLocation.latitude, 12.9720);
 
   employeeTwo.employmentStatus = 'Inactive';
   await employeeTwo.save();
   try {
     const inactiveCheckIn = await request('/attendance/check-in', userTwo, {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify({ location: { latitude: 12.9715, longitude: 77.5945 } }),
     });
     assert.equal(inactiveCheckIn.status, 404);
   } finally {

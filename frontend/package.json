@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test:calendar": "node --test src/services/attendanceCalendar.test.js",
     "test:excel-export": "node --test src/services/excelExport.test.js",
+    "test:location": "node --test src/services/location.test.js",
     "test:theme": "node --test src/services/theme.test.js",
     "test:ui-state": "node --test src/services/theme.test.js src/services/notificationUpdates.test.js src/services/permissions.test.js"
   },

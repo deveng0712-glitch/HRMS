@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileText, LogIn, LogOut } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import AttendanceCalendar from '../components/AttendanceCalendar';
+import AttendanceLocationDetails, { formatLocationSummary } from '../components/AttendanceLocationDetails';
 import ExpandableTableRow from '../components/ExpandableTableRow';
 import ExportExcelButton from '../components/ExportExcelButton';
 import RecordTimestamps from '../components/RecordTimestamps';
 import api from '../services/api';
 import { formatDateInIST, formatTimeInIST, formatWorkingHours, getTodayInIST } from '../services/dateTime';
 import { subscribeToLeaveUpdates } from '../services/leaveUpdates';
+import { captureCurrentLocation } from '../services/location';
 import { hasPermission } from '../services/permissions';
 
 const formatRupees = (value) => `₹${Number(value || 0).toLocaleString('en-IN', {
@@ -40,6 +42,8 @@ const EmployeePortalPage = ({ section = 'profile' }) => {
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [attendanceLoadFailed, setAttendanceLoadFailed] = useState(false);
   const [attendanceAction, setAttendanceAction] = useState('');
+  const [locationStatus, setLocationStatus] = useState('idle');
+  const [locationMessage, setLocationMessage] = useState('');
   const [regularizationSubmitting, setRegularizationSubmitting] = useState(false);
   const [regularizationForm, setRegularizationForm] = useState({
     date: '',
@@ -95,15 +99,41 @@ const EmployeePortalPage = ({ section = 'profile' }) => {
 
   const recordAttendance = async (action) => {
     setAttendanceAction(action);
+    setLocationStatus('acquiring');
+    setLocationMessage('Reading your fresh current location…');
     setError('');
     try {
-      await api.post(`/attendance/${action}`, {});
+      const location = await captureCurrentLocation();
+      setLocationStatus('ready');
+      setLocationMessage(location.addressUnavailable
+        ? 'Location captured. Address unavailable.'
+        : 'Location captured successfully.');
+      await api.post(`/attendance/${action}`, { location });
       await Promise.all([loadTodayAttendance(), loadPortal()]);
     } catch (requestError) {
       const message = requestError.response?.data?.message || requestError.message || 'Unable to record attendance.';
+      setLocationStatus(requestError.response ? 'ready' : 'error');
+      if (!requestError.response) setLocationMessage(message);
       setError(message);
     } finally {
       setAttendanceAction('');
+    }
+  };
+
+  const enableLocation = async () => {
+    setLocationStatus('acquiring');
+    setLocationMessage('Reading your current location…');
+    setError('');
+    try {
+      const location = await captureCurrentLocation();
+      setLocationStatus('ready');
+      setLocationMessage(location.addressUnavailable
+        ? 'Location is enabled. Address unavailable; coordinates are still valid.'
+        : 'Location is enabled and ready for attendance.');
+    } catch (requestError) {
+      setLocationStatus('error');
+      setLocationMessage(requestError.message || 'Unable to enable location.');
+      setError(requestError.message || 'Unable to enable location.');
     }
   };
 
@@ -280,6 +310,42 @@ const EmployeePortalPage = ({ section = 'profile' }) => {
           </button>
         </div>
         <div className="card p-3 mb-4">
+          <h4 className="mb-2">Location permission</h4>
+          <p className="text-muted">
+            Location is captured only when you enable it or press Check in/Check out. It is not continuously tracked.
+            When prompted, choose Allow. If denied, enable location permission for this site in your browser settings,
+            then retry.
+          </p>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-outline-primary"
+              onClick={enableLocation}
+              disabled={locationStatus === 'acquiring'}
+            >
+              {locationStatus === 'acquiring'
+                ? 'Reading location…'
+                : locationStatus === 'ready'
+                  ? 'Refresh Location'
+                  : 'Enable Location'}
+            </button>
+            {locationStatus === 'error' && (
+              <button type="button" className="btn btn-outline-secondary" onClick={enableLocation}>
+                Retry Location
+              </button>
+            )}
+            {locationMessage && (
+              <span className={locationStatus === 'error' ? 'text-danger' : 'text-muted'} role="status">
+                {locationMessage}
+              </span>
+            )}
+          </div>
+          <small className="text-muted mt-2 d-block">
+            Your coordinates and address are saved with your attendance for HR review. Reverse geocoding uses
+            BigDataCloud&apos;s free browser API and is subject to its fair-use policy.
+          </small>
+        </div>
+        <div className="card p-3 mb-4">
           {approvedLeaveToday && (
             <div className="alert alert-info mb-3" role="status">You are on approved leave today.</div>
           )}
@@ -290,17 +356,23 @@ const EmployeePortalPage = ({ section = 'profile' }) => {
                 <>
                   <div>Check in: {formatTime(todayAttendance?.checkIn)}</div>
                   <div>Check out: {formatTime(todayAttendance?.checkOut)}</div>
+                  {todayAttendance?.checkInLocation && (
+                    <div>Check-in location: {formatLocationSummary(todayAttendance.checkInLocation)}</div>
+                  )}
+                  {todayAttendance?.checkOutLocation && (
+                    <div>Check-out location: {formatLocationSummary(todayAttendance.checkOutLocation)}</div>
+                  )}
                   {todayAttendance?.workingHours > 0 && <div>Hours worked: {formatWorkingHours(todayAttendance.workingHours)}</div>}
                 </>
               )}
             </div>
             {!attendanceLoading && !attendanceLoadFailed && !approvedLeaveToday && !todayAttendance?.checkIn && can('employee-attendance', 'create') && (
-              <button type="button" className="btn btn-primary" onClick={() => recordAttendance('check-in')} disabled={Boolean(attendanceAction)}>
+              <button type="button" className="btn btn-primary" onClick={() => recordAttendance('check-in')} disabled={Boolean(attendanceAction) || locationStatus === 'acquiring'}>
                 <LogIn size={17} className="me-1" />{attendanceAction === 'check-in' ? 'Checking in…' : 'Check in'}
               </button>
             )}
             {!attendanceLoading && !attendanceLoadFailed && !approvedLeaveToday && todayAttendance?.checkIn && !todayAttendance.checkOut && can('employee-attendance', 'create') && (
-              <button type="button" className="btn btn-primary" onClick={() => recordAttendance('check-out')} disabled={Boolean(attendanceAction)}>
+              <button type="button" className="btn btn-primary" onClick={() => recordAttendance('check-out')} disabled={Boolean(attendanceAction) || locationStatus === 'acquiring'}>
                 <LogOut size={17} className="me-1" />{attendanceAction === 'check-out' ? 'Checking out…' : 'Check out'}
               </button>
             )}
@@ -314,29 +386,32 @@ const EmployeePortalPage = ({ section = 'profile' }) => {
           <div className="table-responsive">
             <ExportExcelButton fileName="my-attendance" sheetName="Attendance" visible={can('employee-attendance', 'export')} />
             <table className="table align-middle portal-table">
-              <thead><tr><th className="table-expand-heading" data-export-ignore><span className="visually-hidden">Details</span></th><th>Date</th><th>Status</th><th>Check in</th><th>Check-out</th></tr></thead>
+              <thead><tr><th className="table-expand-heading" data-export-ignore><span className="visually-hidden">Details</span></th><th>Date</th><th>Status</th><th>Check in</th><th>Check-in area</th><th>Check-in district</th><th>Check-out</th><th>Check-out area</th><th>Check-out district</th></tr></thead>
               <tbody>
                 {attendance.slice(0, 30).map((record) => (
                   <ExpandableTableRow
                     key={record._id}
                     label="attendance record"
-                    colSpan={5}
+                    colSpan={9}
                     details={[
                       { label: 'Hours worked', value: formatWorkingHours(record.workingHours) },
+                      { label: 'Check-in location', value: <AttendanceLocationDetails location={record.checkInLocation} label="Check In" /> },
+                      { label: 'Check-out location', value: <AttendanceLocationDetails location={record.checkOutLocation} label="Check Out" /> },
                       { label: 'Record timestamps', value: <RecordTimestamps record={record} /> },
                     ]}
                   >
                     <td>{formatDate(record.date)}</td>
                     <td><span className={`status-badge ${statusClass(record.status)}`}>{record.status}</span></td>
                     <td>{formatTime(record.checkIn)}</td>
+                    <td>{record.checkInLocation?.area || '—'}</td>
+                    <td>{record.checkInLocation?.district || '—'}</td>
                     <td>{formatTime(record.checkOut)}</td>
+                    <td>{record.checkOutLocation?.area || '—'}</td>
+                    <td>{record.checkOutLocation?.district || '—'}</td>
                   </ExpandableTableRow>
                 ))}
               </tbody>
             </table>
-          </div>
-          <div className="small text-muted mt-2">
-            Attendance is recorded without device location.
           </div>
           </>
         ) : <div className="empty-state">No attendance records yet.</div>}

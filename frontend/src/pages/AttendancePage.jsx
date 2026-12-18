@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import ExpandableTableRow from '../components/ExpandableTableRow';
+import AttendanceLocationDetails from '../components/AttendanceLocationDetails';
 import ExportExcelButton from '../components/ExportExcelButton';
 import RecordTimestamps from '../components/RecordTimestamps';
 import api from '../services/api';
-import { formatDateInIST, formatTimeInIST, getTodayInIST } from '../services/dateTime';
+import { formatDateInIST, formatTimeInIST, formatWorkingHours, getTodayInIST } from '../services/dateTime';
 import { hasPermission } from '../services/permissions';
 
 const AttendancePage = () => {
@@ -154,6 +155,13 @@ const AttendancePage = () => {
                 <th className="table-expand-heading" data-export-ignore><span className="visually-hidden">Details</span></th>
                 <th>Date</th>
                 <th>Employee</th>
+                <th>Check-in time</th>
+                <th>Check-in area</th>
+                <th>Check-in district</th>
+                <th>Check-out time</th>
+                <th>Check-out area</th>
+                <th>Check-out district</th>
+                <th>Working hours</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -162,15 +170,22 @@ const AttendancePage = () => {
                 <ExpandableTableRow
                   key={record._id}
                   label={record.employee?.fullName || 'attendance record'}
-                  colSpan={4}
+                  colSpan={11}
                   details={[
-                    { label: 'Check-in time', value: record.checkIn ? formatTimeInIST(record.checkIn) : '—' },
-                    { label: 'Check-out time', value: record.checkOut ? formatTimeInIST(record.checkOut) : '—' },
+                    { label: 'Check-in location', value: <AttendanceLocationDetails location={record.checkInLocation} label="Check In" /> },
+                    { label: 'Check-out location', value: <AttendanceLocationDetails location={record.checkOutLocation} label="Check Out" /> },
                     { label: 'Record timestamps', value: <RecordTimestamps record={record} /> },
                   ]}
                 >
                   <td>{record.date ? formatDateInIST(record.date) : '—'}</td>
                   <td>{record.employee?.fullName || '—'}</td>
+                  <td>{record.checkIn ? formatTimeInIST(record.checkIn) : '—'}</td>
+                  <td>{record.checkInLocation?.area || (record.checkInLocation?.addressUnavailable ? 'Address unavailable' : '—')}</td>
+                  <td>{record.checkInLocation?.district || '—'}</td>
+                  <td>{record.checkOut ? formatTimeInIST(record.checkOut) : '—'}</td>
+                  <td>{record.checkOutLocation?.area || (record.checkOutLocation?.addressUnavailable ? 'Address unavailable' : '—')}</td>
+                  <td>{record.checkOutLocation?.district || '—'}</td>
+                  <td>{formatWorkingHours(record.workingHours)}</td>
                   <td>{record.status || '—'}</td>
                 </ExpandableTableRow>
               ))}
