@@ -1,6 +1,7 @@
 import { recordSystemLog, sanitizeApiEndpoint } from '../services/systemLogger.js';
 
 const errorHandler = (err, req, res, next) => {
+  void next;
   const statusCode = err.code === 11000
     ? 409
     : err.name === 'ValidationError'

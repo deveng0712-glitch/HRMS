@@ -4,9 +4,22 @@ import SystemSetting from '../models/SystemSetting.js';
 import Employee from '../models/Employee.js';
 import { notifyEmployees, notifyTenantAdmins } from '../services/notificationService.js';
 
+const getStoredKey = (tenantId, key) => `${encodeURIComponent(tenantId)}:${key}`;
+const serializeSetting = (setting, tenantId) => {
+  const serialized = setting.toObject ? setting.toObject() : setting;
+  const prefix = `${encodeURIComponent(tenantId)}:`;
+  return {
+    ...serialized,
+    key: serialized.key.startsWith(prefix)
+      ? serialized.key.slice(prefix.length)
+      : serialized.key,
+  };
+};
+
 export const getSettings = async (req, res) => {
-  const settings = await SystemSetting.find({ tenantId: req.user.tenantId || 'default' }).sort({ createdAt: -1 });
-  res.json({ success: true, data: settings });
+  const tenantId = req.user.tenantId || 'default';
+  const settings = await SystemSetting.find({ tenantId }).sort({ createdAt: -1 });
+  res.json({ success: true, data: settings.map((setting) => serializeSetting(setting, tenantId)) });
 };
 
 export const updateSettings = async (req, res) => {
@@ -28,12 +41,23 @@ export const updateSettings = async (req, res) => {
     await session.withTransaction(async () => {
       results = [];
       for (const [key, value] of Object.entries(updates)) {
-        const item = await SystemSetting.findOneAndUpdate(
-          { key, tenantId },
-          { $set: { key, value, tenantId } },
-          { returnDocument: 'after', upsert: true, runValidators: true, session }
-        );
-        results.push(item);
+        const storedKey = getStoredKey(tenantId, key);
+        const existing = await SystemSetting.findOne({
+          tenantId,
+          key: { $in: [key, storedKey] },
+        }).session(session);
+        const item = existing
+          ? await SystemSetting.findOneAndUpdate(
+            { _id: existing._id, tenantId },
+            { $set: { value, tenantId } },
+            { returnDocument: 'after', runValidators: true, session }
+          )
+          : await SystemSetting.findOneAndUpdate(
+            { key: storedKey, tenantId },
+            { $set: { key: storedKey, value, tenantId } },
+            { returnDocument: 'after', upsert: true, runValidators: true, session }
+          );
+        results.push(serializeSetting(item, tenantId));
       }
     });
   } finally {

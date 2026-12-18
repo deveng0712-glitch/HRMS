@@ -1,6 +1,7 @@
 ﻿import axios from 'axios';
 import store from '../store/store';
 import { logout, updateAccessToken } from '../store/authSlice';
+import { getStoredAuthToken, getStoredRefreshToken } from './authStorage';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:5000/api`,
@@ -9,7 +10,7 @@ const api = axios.create({
 let refreshRequest;
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('hrms_token');
+  const token = getStoredAuthToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -27,7 +28,7 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const refreshToken = localStorage.getItem('hrms_refresh_token');
+    const refreshToken = getStoredRefreshToken();
     if (!refreshToken) {
       store.dispatch(logout());
       return Promise.reject(error);

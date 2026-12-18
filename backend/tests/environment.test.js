@@ -50,7 +50,8 @@ const validProductionEnvironment = {
 };
 
 test('production validation requires an explicit runtime environment', () => {
-  const { NODE_ENV, ...productionConfig } = validProductionEnvironment;
+  const productionConfig = { ...validProductionEnvironment };
+  delete productionConfig.NODE_ENV;
   withEnvironment(productionConfig, () => {
     assert.throws(validateEnvironment, /NODE_ENV must be explicitly set/);
   });
@@ -66,7 +67,8 @@ test('production validation rejects MongoDB URIs that explicitly disable TLS', (
 });
 
 test('production validation requires an expected MongoDB database name', () => {
-  const { MONGO_DB_NAME, ...productionConfig } = validProductionEnvironment;
+  const productionConfig = { ...validProductionEnvironment };
+  delete productionConfig.MONGO_DB_NAME;
   withEnvironment(productionConfig, () => {
     assert.throws(validateEnvironment, /MONGO_DB_NAME must match/);
   });

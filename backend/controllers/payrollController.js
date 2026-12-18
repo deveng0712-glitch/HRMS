@@ -311,7 +311,8 @@ export const downloadPayslip = async (req, res) => {
     return res.status(409).json({ success: false, message: 'Employee details are unavailable for this payroll record' });
   }
 
-  const company = await Company.findOne().sort({ createdAt: -1 });
+  const company = await Company.findOne({ tenantId: req.user.tenantId || 'default' })
+    .sort({ createdAt: -1 });
   const employee = payroll.employee;
   const basicSalary = Number(payroll.basicSalary || 0);
   const hra = Number(payroll.hra || 0);

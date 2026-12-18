@@ -162,7 +162,12 @@ export const checkIn = async (req, res) => {
   let record = await Attendance.findOne({ employee: employee._id, date: { $gte: start, $lt: end } });
 
   if (!record) {
-    record = new Attendance({ employee: employee._id, date: start, status: 'Present' });
+    record = new Attendance({
+      employee: employee._id,
+      tenantId: employee.tenantId,
+      date: start,
+      status: 'Present',
+    });
   } else if (record.checkIn) {
     return res.status(400).json({ success: false, message: 'You have already checked in today' });
   }

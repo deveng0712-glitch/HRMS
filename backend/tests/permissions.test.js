@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
 import { io as createSocket } from 'socket.io-client';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { app, server } from '../server.js';
+import { server } from '../server.js';
 import AuditLog from '../models/AuditLog.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';

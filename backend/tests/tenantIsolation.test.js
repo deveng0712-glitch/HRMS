@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { app, server } from '../server.js';
+import { server } from '../server.js';
 import Department from '../models/Department.js';
 import Designation from '../models/Designation.js';
 import Employee from '../models/Employee.js';
+import SystemSetting from '../models/SystemSetting.js';
 import User from '../models/User.js';
 import { generateAccessToken } from '../utils/generateToken.js';
 
@@ -16,15 +17,16 @@ process.env.NODE_ENV = 'test';
 let memoryServer;
 let baseUrl;
 let tenantAdmin;
+let tenantBAdmin;
 let tenantAEmployee;
 let tenantBEmployee;
 let departmentA;
 let designationA;
 
-const request = (path, method = 'GET', body) => fetch(`${baseUrl}${path}`, {
+const request = (path, method = 'GET', body, user = tenantAdmin) => fetch(`${baseUrl}${path}`, {
   method,
   headers: {
-    Authorization: `Bearer ${generateAccessToken(tenantAdmin)}`,
+    Authorization: `Bearer ${generateAccessToken(user)}`,
     ...(body ? { 'Content-Type': 'application/json' } : {}),
   },
   ...(body ? { body: JSON.stringify(body) } : {}),
@@ -39,6 +41,13 @@ before(async () => {
     password: 'TenantAdmin@123',
     role: 'Super Admin',
     tenantId: 'tenant-a',
+  });
+  tenantBAdmin = await User.create({
+    name: 'Tenant B Admin',
+    email: 'tenant-b-admin@example.test',
+    password: 'TenantAdmin@123',
+    role: 'Super Admin',
+    tenantId: 'tenant-b',
   });
   departmentA = await Department.create({
     name: 'Tenant A Department',
@@ -139,4 +148,23 @@ test('dashboard aggregates and recent records stay within the authenticated tena
   assert.equal(stats.totalEmployees, 2);
   assert.equal(stats.activeEmployees, 2);
   assert.ok(recent.employees.every((employee) => employee.tenantId === 'tenant-a'));
+});
+
+test('settings keys remain tenant-scoped without changing existing records', async () => {
+  await SystemSetting.create({
+    key: 'sharedSetting',
+    value: 'existing-tenant-a-value',
+    tenantId: 'tenant-a',
+  });
+  const tenantAResponse = await request('/settings', 'PUT', { sharedSetting: 'tenant-a-value' });
+  assert.equal(tenantAResponse.status, 200);
+  const tenantBResponse = await request('/settings', 'PUT', { sharedSetting: 'tenant-b-value' }, tenantBAdmin);
+  assert.equal(tenantBResponse.status, 200);
+
+  const tenantASettings = await request('/settings');
+  const tenantBSettings = await request('/settings', 'GET', undefined, tenantBAdmin);
+  assert.equal((await tenantASettings.json()).data.find((item) => item.key === 'sharedSetting').value, 'tenant-a-value');
+  assert.equal((await tenantBSettings.json()).data.find((item) => item.key === 'sharedSetting').value, 'tenant-b-value');
+  assert.equal(await SystemSetting.countDocuments({ key: 'sharedSetting', tenantId: 'tenant-a' }), 1);
+  assert.equal(await SystemSetting.countDocuments({ key: 'tenant-b:sharedSetting', tenantId: 'tenant-b' }), 1);
 });

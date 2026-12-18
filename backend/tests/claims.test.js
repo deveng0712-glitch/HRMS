@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { app, server } from '../server.js';
+import { server } from '../server.js';
 import Claim from '../models/Claim.js';
 import ClaimPolicy from '../models/ClaimPolicy.js';
 import CloudinaryFileCleanup from '../models/CloudinaryFileCleanup.js';

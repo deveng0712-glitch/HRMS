@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { after, before, mock, test } from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { app, server } from '../server.js';
+import { server } from '../server.js';
 import Employee from '../models/Employee.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import RefreshTokenSession from '../models/RefreshTokenSession.js';

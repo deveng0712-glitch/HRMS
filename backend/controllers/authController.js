@@ -7,6 +7,7 @@ import { isPasswordStrong } from '../utils/password.js';
 import { notifyUsers } from '../services/notificationService.js';
 
 const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const register = async (req, res) => {
   const { name, email, password, role, permissions } = req.body;
@@ -68,7 +69,7 @@ export const login = async (req, res) => {
   await RefreshTokenSession.create({
     user: user._id,
     tokenHash,
-    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
   });
 
   user.lastLogin = new Date();
@@ -117,18 +118,28 @@ export const refreshToken = async (req, res) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findById(decoded.id);
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const session = user
+      ? await RefreshTokenSession.findOne({
+        user: user._id,
+        tokenHash,
+        revokedAt: null,
+        expiresAt: { $gt: new Date() },
+      })
+      : null;
 
     if (
       !user
       || user.refreshToken !== token
       || (decoded.authVersion || 0) !== (user.authVersion || 0)
+      || !session
     ) {
       return res.status(401).json({ success: false, message: 'Invalid refresh token' });
     }
 
     const accessToken = generateAccessToken(user);
     res.json({ success: true, data: { accessToken } });
-  } catch (error) {
+  } catch {
     res.status(401).json({ success: false, message: 'Refresh token expired or invalid' });
   }
 };

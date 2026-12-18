@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client';
+import { getStoredAuthToken } from './authStorage.js';
 
 const NOTIFICATION_UPDATED_EVENT = 'hrms:notification-updated';
 const location = globalThis.window?.location;
@@ -12,7 +13,7 @@ export const announceNotificationUpdate = (notification) => {
 
 export const subscribeToNotificationUpdates = (callback, token) => {
   const authToken = token === undefined
-    ? (typeof globalThis.localStorage?.getItem === 'function' ? globalThis.localStorage.getItem('hrms_token') : null)
+    ? getStoredAuthToken()
     : token;
   const socket = authToken ? io(socketUrl, { auth: { token: authToken } }) : null;
   const handleUpdate = (event) => callback(event.detail);

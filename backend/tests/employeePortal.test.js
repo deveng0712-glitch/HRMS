@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
 import { io as createSocketClient } from 'socket.io-client';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { app, server } from '../server.js';
+import { server } from '../server.js';
 import Attendance from '../models/Attendance.js';
-import AttendanceRegularization from '../models/AttendanceRegularization.js';
 import Department from '../models/Department.js';
 import Employee from '../models/Employee.js';
 import LeaveApplication from '../models/LeaveApplication.js';
@@ -14,9 +14,10 @@ import LeaveBalance from '../models/LeaveBalance.js';
 import LeaveType from '../models/LeaveType.js';
 import Notification from '../models/Notification.js';
 import Payroll from '../models/Payroll.js';
+import RefreshTokenSession from '../models/RefreshTokenSession.js';
 import User from '../models/User.js';
 import { getISTDayRange } from '../utils/dateTime.js';
-import { generateAccessToken } from '../utils/generateToken.js';
+import { generateAccessToken, generateRefreshToken } from '../utils/generateToken.js';
 
 process.env.JWT_SECRET = 'employee-portal-test-secret';
 const currentYear = Number(new Intl.DateTimeFormat('en-US', {
@@ -183,6 +184,38 @@ test('employee portal returns only the authenticated employee data', async () =>
   assert.equal(data.leaveBalances[0].entitlement, 10);
   assert.equal(data.leaveBalances[0].used, 2);
   assert.equal(data.leaveBalances[0].remaining, 8);
+});
+
+test('refresh tokens require an active, unexpired session', async () => {
+  const refreshToken = generateRefreshToken(userOne);
+  const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+  userOne.refreshToken = refreshToken;
+  await userOne.save();
+  const session = await RefreshTokenSession.create({
+    user: userOne._id,
+    tokenHash,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+
+  try {
+    const validResponse = await request('/auth/refresh', userOne, {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+    assert.equal(validResponse.status, 200);
+
+    session.expiresAt = new Date(Date.now() - 1_000);
+    await session.save();
+    const expiredResponse = await request('/auth/refresh', userOne, {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+    assert.equal(expiredResponse.status, 401);
+  } finally {
+    userOne.refreshToken = '';
+    await userOne.save();
+    await RefreshTokenSession.deleteMany({ user: userOne._id });
+  }
 });
 
 test('notifications are user-scoped and can be marked as read by their owner', async () => {
